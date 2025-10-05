@@ -25,6 +25,7 @@ pub enum Token {
     /// Atom: lowercase identifier or quoted string
     Atom(String),
     /// Variable: uppercase identifier or underscore
+    /// Note: The parser renames bare `_` to unique names like `_G1`, `_G2`
     Variable(String),
     /// Integer number
     Number(i64),

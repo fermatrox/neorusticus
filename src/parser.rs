@@ -11,34 +11,54 @@
 // Creator: Jonas Forsman
 
 //! Parser for Prolog source code
-//! 
+//!
 //! This module provides parsing of tokenized Prolog code into Abstract Syntax Trees.
-//! It handles operator precedence, list syntax, and provides detailed error reporting
-//! with recovery suggestions.
+//! It handles operator precedence, list syntax, anonymous variable renaming, and
+//! provides detailed error reporting with recovery suggestions.
+//!
+//! # Anonymous Variable Handling
+//!
+//! The parser automatically renames anonymous variables (`_`) to unique variable names
+//! following ISO Prolog standard behavior. Each occurrence of `_` within a clause gets
+//! a distinct name like `_G1`, `_G2`, etc. Named underscore variables like `_temp` or
+//! `_123` are preserved unchanged.
 
 use crate::ast::{Term, Clause};
 use crate::error::{ParseError, ParseResult, Position};
 use crate::lexer::Token;
 
 /// Parser for converting tokens into Prolog AST
-/// 
+///
 /// The parser uses recursive descent with operator precedence parsing
 /// for expressions. It handles all Prolog constructs including facts,
 /// rules, queries, and complex expressions with proper precedence.
+///
+/// Each parser instance maintains a counter for anonymous variable renaming,
+/// ensuring that all occurrences of `_` within parsed terms get unique names.
 pub struct Parser {
     /// The complete list of tokens from the lexer
     tokens: Vec<Token>,
     /// Current position in the token stream (0-indexed)
     position: usize,
+    /// Counter for generating unique anonymous variable names
+    /// Each occurrence of `_` gets renamed to `_G1`, `_G2`, etc.
+    anon_var_counter: usize,
 }
 
 impl Parser {
     /// Create a new parser with the given tokens
-    /// 
+    ///
     /// The parser starts at position 0, ready to process the first token.
     /// The token stream should end with an EOF token.
+    ///
+    /// The anonymous variable counter is initialized to 0 and will increment
+    /// each time a `_` is encountered during parsing.
     pub fn new(tokens: Vec<Token>) -> Self {
-        Parser { tokens, position: 0 }
+        Parser {
+            tokens,
+            position: 0,
+            anon_var_counter: 0,
+        }
     }
     
     /// Get the current token without consuming it
@@ -282,9 +302,19 @@ impl Parser {
                 }
             }
             Token::Variable(name) => {
-                // Variables are simple - just consume and create Variable term
+                // Handle anonymous variables by renaming each occurrence
                 self.advance();
-                Ok(Term::Variable(name))
+                if name == "_" {
+                    // Anonymous variable - generate unique name
+                    self.anon_var_counter += 1;
+                    Ok(Term::Variable(format!("_G{}", self.anon_var_counter)))
+                } else if name.starts_with("_") && name.len() > 1 {
+                    // Named underscore variables like _temp remain unchanged
+                    Ok(Term::Variable(name))
+                } else {
+                    // Regular variables remain unchanged
+                    Ok(Term::Variable(name))
+                }
             }
             Token::Number(n) => {
                 // Numbers are also simple - consume and create Number term

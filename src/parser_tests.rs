@@ -984,3 +984,175 @@ fn test_expect_method_error() {
         assert!(expected_vec.iter().any(|s| s.contains("variable")));
     }
 }
+
+#[test]
+fn test_anonymous_variable_renaming() {
+    // Test that anonymous variables (_) are renamed to unique variables
+    // Each occurrence of _ should get a distinct name like _G1, _G2, etc.
+    // This follows ISO Prolog standard where _ means "don't care" and
+    // each occurrence is a distinct variable.
+
+    // Single anonymous variable
+    let term = parse_term_string("_").unwrap();
+    assert_eq!(term, Term::Variable("_G1".to_string()));
+
+    // Multiple anonymous variables in a compound term
+    let term = parse_term_string("foo(_, _, _)").unwrap();
+    if let Term::Compound(functor, args) = term {
+        assert_eq!(functor, "foo");
+        assert_eq!(args.len(), 3);
+        // Each _ should be renamed to a different variable
+        assert_eq!(args[0], Term::Variable("_G1".to_string()));
+        assert_eq!(args[1], Term::Variable("_G2".to_string()));
+        assert_eq!(args[2], Term::Variable("_G3".to_string()));
+    } else {
+        panic!("Expected compound term");
+    }
+}
+
+#[test]
+fn test_anonymous_variable_in_clause() {
+    // Test anonymous variables in a complete clause
+    // test(_, _, _). should become test(_G1, _G2, _G3).
+
+    let clause = parse_clause_string("test(_, _, _).").unwrap();
+
+    if let Term::Compound(functor, args) = &clause.head {
+        assert_eq!(functor, "test");
+        assert_eq!(args.len(), 3);
+        // Verify each anonymous variable got a unique name
+        assert_eq!(args[0], Term::Variable("_G1".to_string()));
+        assert_eq!(args[1], Term::Variable("_G2".to_string()));
+        assert_eq!(args[2], Term::Variable("_G3".to_string()));
+    } else {
+        panic!("Expected compound term as head");
+    }
+
+    assert!(clause.body.is_empty()); // It's a fact
+}
+
+#[test]
+fn test_anonymous_variable_in_rule() {
+    // Test anonymous variables in both head and body of a rule
+    // parent(X, Y) :- mother(_, Y), father(_, X).
+    // Both underscores in the body should be distinct variables
+
+    let clause = parse_clause_string("parent(X, Y) :- mother(_, Y), father(_, X).").unwrap();
+
+    // Check head
+    if let Term::Compound(functor, args) = &clause.head {
+        assert_eq!(functor, "parent");
+        assert_eq!(args[0], Term::Variable("X".to_string()));
+        assert_eq!(args[1], Term::Variable("Y".to_string()));
+    } else {
+        panic!("Expected compound head");
+    }
+
+    // Check body - should have two goals
+    assert_eq!(clause.body.len(), 2);
+
+    // First goal: mother(_, Y) -> mother(_G1, Y)
+    if let Term::Compound(functor, args) = &clause.body[0] {
+        assert_eq!(functor, "mother");
+        assert_eq!(args[0], Term::Variable("_G1".to_string()));
+        assert_eq!(args[1], Term::Variable("Y".to_string()));
+    } else {
+        panic!("Expected compound term in first goal");
+    }
+
+    // Second goal: father(_, X) -> father(_G2, X)
+    if let Term::Compound(functor, args) = &clause.body[1] {
+        assert_eq!(functor, "father");
+        assert_eq!(args[0], Term::Variable("_G2".to_string()));
+        assert_eq!(args[1], Term::Variable("X".to_string()));
+    } else {
+        panic!("Expected compound term in second goal");
+    }
+}
+
+#[test]
+fn test_named_underscore_variables() {
+    // Test that named underscore variables like _temp, _123 are NOT renamed
+    // Only the bare _ should be renamed
+
+    let term = parse_term_string("foo(_temp, _123, _var)").unwrap();
+    if let Term::Compound(functor, args) = term {
+        assert_eq!(functor, "foo");
+        assert_eq!(args.len(), 3);
+        // Named underscore variables should remain unchanged
+        assert_eq!(args[0], Term::Variable("_temp".to_string()));
+        assert_eq!(args[1], Term::Variable("_123".to_string()));
+        assert_eq!(args[2], Term::Variable("_var".to_string()));
+    } else {
+        panic!("Expected compound term");
+    }
+}
+
+#[test]
+fn test_mixed_anonymous_and_named_variables() {
+    // Test mixing anonymous variables with regular and named underscore variables
+    // bar(X, _, _temp, Y, _)
+
+    let term = parse_term_string("bar(X, _, _temp, Y, _)").unwrap();
+    if let Term::Compound(functor, args) = term {
+        assert_eq!(functor, "bar");
+        assert_eq!(args.len(), 5);
+        assert_eq!(args[0], Term::Variable("X".to_string()));        // Regular variable
+        assert_eq!(args[1], Term::Variable("_G1".to_string()));      // First anonymous
+        assert_eq!(args[2], Term::Variable("_temp".to_string()));    // Named underscore
+        assert_eq!(args[3], Term::Variable("Y".to_string()));        // Regular variable
+        assert_eq!(args[4], Term::Variable("_G2".to_string()));      // Second anonymous
+    } else {
+        panic!("Expected compound term");
+    }
+}
+
+#[test]
+fn test_anonymous_variable_in_list() {
+    // Test anonymous variables in list patterns
+    // [_, _, X] should have two distinct anonymous variables
+
+    let term = parse_term_string("[_, _, X]").unwrap();
+
+    // Lists are represented as nested dot notation
+    if let Term::Compound(functor, args) = &term {
+        assert_eq!(functor, ".");
+        assert_eq!(args[0], Term::Variable("_G1".to_string()));
+
+        if let Term::Compound(functor2, args2) = &args[1] {
+            assert_eq!(functor2, ".");
+            assert_eq!(args2[0], Term::Variable("_G2".to_string()));
+
+            if let Term::Compound(functor3, args3) = &args2[1] {
+                assert_eq!(functor3, ".");
+                assert_eq!(args3[0], Term::Variable("X".to_string()));
+            }
+        }
+    }
+}
+
+#[test]
+fn test_anonymous_variable_counter_increments() {
+    // Test that the counter increments correctly across multiple parses
+    // in the same parser instance
+
+    let mut tokenizer = Tokenizer::new("foo(_). bar(_).");
+    let tokens = tokenizer.tokenize().unwrap();
+    let mut parser = Parser::new(tokens);
+
+    // Parse first clause
+    let clause1 = parser.parse_clause().unwrap();
+    parser.expect(Token::Dot).unwrap();
+
+    // Parse second clause
+    let clause2 = parser.parse_clause().unwrap();
+
+    // Check that the counter incremented between clauses
+    if let Term::Compound(_, args1) = &clause1.head {
+        assert_eq!(args1[0], Term::Variable("_G1".to_string()));
+    }
+
+    if let Term::Compound(_, args2) = &clause2.head {
+        assert_eq!(args2[0], Term::Variable("_G2".to_string()));
+    }
+}

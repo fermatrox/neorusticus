@@ -356,8 +356,9 @@ fn test_parse_term_special_cases() {
     
     // Test underscore variable
     // _ is the anonymous variable (don't care about its value)
+    // It gets renamed to _G1 during parsing (ISO Prolog standard behavior)
     let term = parse_term("_").unwrap();
-    assert_eq!(term, Term::Variable("_".to_string()));
+    assert_eq!(term, Term::Variable("_G1".to_string()));
     
     // Test underscore-prefixed variable
     // _temp is a named variable that follows underscore convention

@@ -4,3 +4,6 @@
 /src_vault
 /cargo-merge.exe
 .copyright_header_to_rs
+CLAUDE.md
+/.claude
+.claude/settings.local.json

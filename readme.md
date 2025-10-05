@@ -98,6 +98,7 @@ This multi-faceted approach makes Neorusticus both a learning vehicle and a rese
 - ✅ **Stack overflow protection** - Configurable limits to prevent runaway recursion
 - ✅ **Interactive REPL** - Command-line interface for experimenting with Prolog
 - ✅ **Variable renaming** - Proper scoping and conflict resolution
+- ✅ **Anonymous variables** - ISO-compliant handling where each `_` is distinct
 - ✅ **Cut operation** - Full support for controlling backtracking with `!`
 - ✅ **List processing** - Built-in predicates for working with lists
 - ✅ **Type safety** - Comprehensive type checking predicates
@@ -205,6 +206,19 @@ Commands:
 ?- atom(hello).        % true
 ?- number(42).         % true
 ?- compound(f(x)).     % true
+```
+
+#### Anonymous Variables
+
+```prolog
+% Each _ is automatically renamed to a unique variable
+?- test(_, _, _).      % Internally becomes test(_G1, _G2, _G3)
+
+% Named underscore variables are preserved
+?- foo(_temp, _).      % _temp stays as _temp, _ becomes _G1
+
+% Useful for pattern matching when you don't care about some values
+?- member(2, [1, _, 3]).   % Matches lists with any value in middle position
 ```
 
 #### Control Flow
